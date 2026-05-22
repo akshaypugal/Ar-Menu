@@ -1,0 +1,247 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>MenuAR — Scan to Experience</title>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
+  <style>
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+    body {
+      min-height: 100vh;
+      background: #0a0a0a;
+      color: white;
+      font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: 0;
+      padding: 24px 16px;
+    }
+
+    /* ── Brand ── */
+    .brand {
+      font-size: 28px;
+      font-weight: 900;
+      letter-spacing: -0.5px;
+      margin-bottom: 6px;
+    }
+    .brand em { color: #FF6B35; font-style: normal; }
+
+    .tagline {
+      font-size: 13px;
+      color: rgba(255,255,255,0.45);
+      margin-bottom: 32px;
+      text-align: center;
+    }
+
+    /* ── Steps ── */
+    .steps {
+      display: flex;
+      gap: 14px;
+      margin-bottom: 30px;
+      flex-wrap: wrap;
+      justify-content: center;
+    }
+    .step {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      background: rgba(255,255,255,0.05);
+      border: 1px solid rgba(255,255,255,0.08);
+      border-radius: 12px;
+      padding: 10px 14px;
+      font-size: 12px;
+      color: rgba(255,255,255,0.7);
+    }
+    .step-num {
+      width: 22px; height: 22px;
+      background: #FF6B35;
+      border-radius: 50%;
+      display: flex; align-items: center; justify-content: center;
+      font-size: 11px; font-weight: 800; color: white;
+      flex-shrink: 0;
+    }
+
+    /* ── Two-column layout ── */
+    .panels {
+      display: flex;
+      gap: 24px;
+      align-items: flex-start;
+      flex-wrap: wrap;
+      justify-content: center;
+      width: 100%;
+      max-width: 720px;
+    }
+
+    .panel {
+      background: rgba(255,255,255,0.04);
+      border: 1px solid rgba(255,255,255,0.09);
+      border-radius: 20px;
+      padding: 24px;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 14px;
+      flex: 1 1 260px;
+    }
+
+    .panel-label {
+      font-size: 11px;
+      font-weight: 700;
+      letter-spacing: 1.2px;
+      color: rgba(255,255,255,0.38);
+      text-transform: uppercase;
+    }
+
+    /* ── QR box ── */
+    #qr-container {
+      background: white;
+      border-radius: 14px;
+      padding: 14px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }
+    #qr-container canvas,
+    #qr-container img { display: block; border-radius: 4px; }
+
+    #qr-url {
+      font-size: 10px;
+      color: rgba(255,255,255,0.3);
+      text-align: center;
+      word-break: break-all;
+      max-width: 240px;
+    }
+
+    /* ── Hiro marker ── */
+    .marker-wrap {
+      background: white;
+      border-radius: 14px;
+      padding: 14px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }
+    .marker-wrap img {
+      width: 180px;
+      height: 180px;
+      display: block;
+      image-rendering: pixelated;
+    }
+
+    .marker-hint {
+      font-size: 12px;
+      color: rgba(255,255,255,0.45);
+      text-align: center;
+      line-height: 1.5;
+    }
+
+    /* ── Divider arrow ── */
+    .arrow {
+      font-size: 28px;
+      color: rgba(255,107,53,0.5);
+      align-self: center;
+      flex-shrink: 0;
+    }
+
+    /* ── Footer note ── */
+    .note {
+      margin-top: 28px;
+      font-size: 12px;
+      color: rgba(255,255,255,0.28);
+      text-align: center;
+      max-width: 480px;
+      line-height: 1.6;
+    }
+    .note strong { color: rgba(255,107,53,0.7); font-weight: 600; }
+
+    /* ── Responsive ── */
+    @media (max-width: 580px) {
+      .arrow { transform: rotate(90deg); }
+    }
+  </style>
+</head>
+<body>
+
+  <div class="brand">Menu<em>AR</em></div>
+  <p class="tagline">Augmented Reality Food Menu — No app needed</p>
+
+  <div class="steps">
+    <div class="step">
+      <div class="step-num">1</div>
+      Scan the QR with your phone
+    </div>
+    <div class="step">
+      <div class="step-num">2</div>
+      Allow camera access
+    </div>
+    <div class="step">
+      <div class="step-num">3</div>
+      Point camera at the marker →
+    </div>
+    <div class="step">
+      <div class="step-num">4</div>
+      See 3D food appear! 🍔🍕🍛
+    </div>
+  </div>
+
+  <div class="panels">
+
+    <!-- QR Code panel -->
+    <div class="panel">
+      <div class="panel-label">Step 1 — Scan QR</div>
+      <div id="qr-container">
+        <div id="qrcode"></div>
+      </div>
+      <div id="qr-url">Generating…</div>
+    </div>
+
+    <div class="arrow">→</div>
+
+    <!-- Hiro marker panel -->
+    <div class="panel">
+      <div class="panel-label">Step 3 — Point Here</div>
+      <div class="marker-wrap">
+        <img
+          src="https://raw.githubusercontent.com/AR-js-org/AR.js/master/data/images/hiro.png"
+          alt="Hiro AR Marker"
+          id="hiroMarker"
+        />
+      </div>
+      <div class="marker-hint">
+        After the AR page opens on your phone,<br>
+        point the camera at <strong style="color:rgba(255,107,53,0.8)">this marker</strong>
+      </div>
+    </div>
+
+  </div>
+
+  <p class="note">
+    Keep <strong>this screen visible</strong> — after scanning the QR,
+    point your phone camera back at the marker above.
+    Works on <strong>iPhone (Safari)</strong> and <strong>Android (Chrome)</strong>.
+    Requires HTTPS — deploy to GitHub Pages or Netlify for live use.
+  </p>
+
+  <script>
+    // Build URL pointing to index.html at the same origin/path
+    const base = window.location.href.replace(/\/[^/]*$/, '');
+    const arUrl = base + '/index.html';
+
+    document.getElementById('qr-url').textContent = arUrl;
+
+    new QRCode(document.getElementById('qrcode'), {
+      text: arUrl,
+      width: 200,
+      height: 200,
+      colorDark: '#000000',
+      colorLight: '#ffffff',
+      correctLevel: QRCode.CorrectLevel.M,
+    });
+  </script>
+
+</body>
+</html>

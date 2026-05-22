@@ -1,0 +1,305 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="mobile-web-app-capable" content="yes">
+  <title>AR Food Menu</title>
+
+  <script src="https://aframe.io/releases/1.4.2/aframe.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/gh/AR-js-org/AR.js@3.4.5/aframe/build/aframe-ar.min.js"></script>
+
+  <style>
+    * { margin: 0; padding: 0; box-sizing: border-box; }
+    body { overflow: hidden; background: #000; font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif; }
+
+    #loading {
+      position: fixed; inset: 0; z-index: 99999;
+      background: #0a0a0a;
+      display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 18px;
+      transition: opacity 0.6s ease;
+    }
+    #loading.fade { opacity: 0; pointer-events: none; }
+    .spinner {
+      width: 44px; height: 44px;
+      border: 3px solid rgba(255,107,53,0.2);
+      border-top-color: #FF6B35;
+      border-radius: 50%;
+      animation: spin 0.85s linear infinite;
+    }
+    @keyframes spin { to { transform: rotate(360deg); } }
+    #loading .brand { font-size: 26px; font-weight: 900; color: white; letter-spacing: -0.5px; }
+    #loading .brand em { color: #FF6B35; font-style: normal; }
+    #loading p { color: rgba(255,255,255,0.5); font-size: 13px; }
+
+    #topbar {
+      position: fixed; top: 0; left: 0; right: 0; z-index: 9999;
+      padding: 14px 18px 28px;
+      background: linear-gradient(to bottom, rgba(0,0,0,0.82), transparent);
+      display: flex; align-items: center; justify-content: space-between;
+      pointer-events: none;
+    }
+    .brand { font-size: 20px; font-weight: 900; color: white; letter-spacing: -0.3px; }
+    .brand em { color: #FF6B35; font-style: normal; }
+    .live-badge {
+      display: flex; align-items: center; gap: 6px;
+      background: rgba(255,107,53,0.15); border: 1px solid rgba(255,107,53,0.4);
+      color: #FF6B35; font-size: 11px; font-weight: 700;
+      padding: 4px 10px; border-radius: 20px; letter-spacing: 0.5px;
+    }
+    .live-dot {
+      width: 6px; height: 6px; border-radius: 50%; background: #FF6B35;
+      animation: pulse 1.5s ease infinite;
+    }
+    @keyframes pulse { 0%,100% { opacity: 1; } 50% { opacity: 0.3; } }
+
+    #hint {
+      position: fixed; bottom: 32px; left: 50%; transform: translateX(-50%);
+      z-index: 9999;
+      background: rgba(10,10,10,0.82);
+      backdrop-filter: blur(16px); -webkit-backdrop-filter: blur(16px);
+      color: rgba(255,255,255,0.92); font-size: 13px; font-weight: 500;
+      padding: 12px 22px; border-radius: 50px;
+      border: 1px solid rgba(255,255,255,0.1);
+      white-space: nowrap; pointer-events: none;
+      transition: background 0.4s, border-color 0.4s, transform 0.3s;
+    }
+    #hint.found {
+      background: rgba(30,120,60,0.88);
+      border-color: rgba(39,174,96,0.5);
+    }
+
+    /* Scan frame corners */
+    #frame {
+      position: fixed; top: 50%; left: 50%;
+      transform: translate(-50%, -50%);
+      width: 190px; height: 190px;
+      z-index: 9998; pointer-events: none;
+      transition: opacity 0.4s;
+    }
+    #frame.hidden { opacity: 0; }
+    #frame::before, #frame::after,
+    #frame > span::before, #frame > span::after {
+      content: '';
+      position: absolute;
+      width: 28px; height: 28px;
+      border-color: rgba(255,107,53,0.9); border-style: solid;
+    }
+    #frame::before  { top: 0; left: 0;     border-width: 3px 0 0 3px; border-radius: 4px 0 0 0; }
+    #frame::after   { top: 0; right: 0;    border-width: 3px 3px 0 0; border-radius: 0 4px 0 0; }
+    #frame > span::before { bottom: 0; left: 0;  border-width: 0 0 3px 3px; border-radius: 0 0 0 4px; }
+    #frame > span::after  { bottom: 0; right: 0; border-width: 0 3px 3px 0; border-radius: 0 0 4px 0; }
+  </style>
+</head>
+<body>
+
+  <div id="loading">
+    <div class="brand">Menu<em>AR</em></div>
+    <div class="spinner"></div>
+    <p>Starting camera…</p>
+  </div>
+
+  <div id="topbar">
+    <div class="brand">Menu<em>AR</em></div>
+    <div class="live-badge"><div class="live-dot"></div>AR LIVE</div>
+  </div>
+
+  <div id="frame"><span></span></div>
+
+  <div id="hint">📷 Point at the Hiro marker to see the menu</div>
+
+  <!-- ═══════════════════════════════════════════════════════════ -->
+  <a-scene
+    vr-mode-ui="enabled: false"
+    renderer="logarithmicDepthBuffer: true; colorManagement: true; antialias: true"
+    embedded
+    arjs="sourceType: webcam; debugUIEnabled: false; detectionMode: mono_and_matrix; matrixCodeType: 3x3;">
+
+    <a-light type="ambient"     color="#ffffff" intensity="1.1"></a-light>
+    <a-light type="directional" color="#FFF5E6" intensity="0.7" position="2 4 2"></a-light>
+    <a-light type="point"       color="#FFD0A0" intensity="0.4" position="-1 2 1"></a-light>
+
+    <a-marker preset="hiro" id="mainMarker" emitevents="true">
+
+      <!-- ══════════════ BURGER (front-left) ══════════════ -->
+      <a-entity position="-0.20 0 0.12"
+        animation__float="property: position; from: -0.20 0 0.12; to: -0.20 0.025 0.12; dir: alternate; loop: true; dur: 2200; easing: easeInOutSine"
+        animation__spin="property: rotation; from: 0 0 0; to: 0 360 0; loop: true; dur: 9000; easing: linear">
+
+        <!-- bottom bun -->
+        <a-cylinder radius="0.052" height="0.027" position="0 0.013 0"
+          color="#B8700A" material="roughness: 0.95; metalness: 0"></a-cylinder>
+        <!-- patty -->
+        <a-cylinder radius="0.050" height="0.021" position="0 0.043 0"
+          color="#2B1301" material="roughness: 0.85; metalness: 0.04"></a-cylinder>
+        <!-- cheese -->
+        <a-box width="0.108" height="0.006" depth="0.108" position="0 0.056 0"
+          color="#F0B429" material="roughness: 0.7; metalness: 0.1"></a-box>
+        <!-- lettuce ring -->
+        <a-torus radius="0.053" radius-tubular="0.009" rotation="90 0 0"
+          position="0 0.064 0" color="#1E8449" scale="1 1 0.22"
+          material="roughness: 1"></a-torus>
+        <!-- tomato -->
+        <a-cylinder radius="0.047" height="0.011" position="0 0.073 0"
+          color="#C0392B" material="roughness: 0.7"></a-cylinder>
+        <!-- top bun -->
+        <a-sphere radius="0.053" scale="1 0.63 1" position="0 0.116 0"
+          color="#B8700A" material="roughness: 0.9"></a-sphere>
+        <!-- sesame seeds -->
+        <a-sphere radius="0.0044" color="#FFF8DC" position=" 0.018 0.150  0.018"></a-sphere>
+        <a-sphere radius="0.0038" color="#FFF8DC" position="-0.022 0.149  0.022"></a-sphere>
+        <a-sphere radius="0.0042" color="#FFF8DC" position=" 0.026 0.150 -0.012"></a-sphere>
+        <a-sphere radius="0.0036" color="#FFF8DC" position="-0.008 0.151 -0.028"></a-sphere>
+
+        <!-- floating label (billboard via look-at) -->
+        <a-entity position="0 0.23 0" look-at="[camera]">
+          <a-plane width="0.21" height="0.07" material="color: #111111; opacity: 0.88; transparent: true"></a-plane>
+          <a-text value="Burger" position="0  0.013 0.002" align="center" color="#FF6B35" scale="0.145 0.145 0.145"></a-text>
+          <a-text value="₹ 299"  position="0 -0.012 0.002" align="center" color="#ffffff"  scale="0.125 0.125 0.125"></a-text>
+        </a-entity>
+      </a-entity>
+
+
+      <!-- ══════════════ PIZZA (back-center) ══════════════ -->
+      <a-entity position="0 0 -0.17"
+        animation__float="property: position; from: 0 0 -0.17; to: 0 0.025 -0.17; dir: alternate; loop: true; dur: 2600; easing: easeInOutSine"
+        animation__spin="property: rotation; from: 0 0 0; to: 0 360 0; loop: true; dur: 11000; easing: linear">
+
+        <!-- dough base -->
+        <a-cylinder radius="0.080" height="0.013" position="0 0.0065 0"
+          color="#C4884A" material="roughness: 1"></a-cylinder>
+        <!-- tomato sauce -->
+        <a-cylinder radius="0.068" height="0.005" position="0 0.016 0"
+          color="#C0392B" material="roughness: 0.8"></a-cylinder>
+        <!-- mozzarella -->
+        <a-cylinder radius="0.064" height="0.004" position="0 0.022 0"
+          color="#F7DC6F" material="roughness: 0.9"></a-cylinder>
+        <!-- pepperoni ×4 -->
+        <a-cylinder radius="0.016" height="0.005" position=" 0.030 0.027  0.022" color="#8B1A1A"></a-cylinder>
+        <a-cylinder radius="0.014" height="0.005" position="-0.028 0.027 -0.018" color="#8B1A1A"></a-cylinder>
+        <a-cylinder radius="0.015" height="0.005" position=" 0.008 0.027 -0.047" color="#8B1A1A"></a-cylinder>
+        <a-cylinder radius="0.013" height="0.005" position="-0.042 0.027  0.028" color="#8B1A1A"></a-cylinder>
+        <!-- green capsicum -->
+        <a-box width="0.02" height="0.005" depth="0.008" position="-0.014 0.028 0.037" color="#27AE60"></a-box>
+        <!-- crust ring -->
+        <a-torus radius="0.077" radius-tubular="0.012" rotation="90 0 0"
+          position="0 0.008 0" color="#D4A017" scale="1 1 0.48"
+          material="roughness: 0.9"></a-torus>
+
+        <!-- label -->
+        <a-entity position="0 0.20 0" look-at="[camera]">
+          <a-plane width="0.21" height="0.07" material="color: #111111; opacity: 0.88; transparent: true"></a-plane>
+          <a-text value="Pizza" position="0  0.013 0.002" align="center" color="#FF6B35" scale="0.145 0.145 0.145"></a-text>
+          <a-text value="₹ 349" position="0 -0.012 0.002" align="center" color="#ffffff"  scale="0.125 0.125 0.125"></a-text>
+        </a-entity>
+      </a-entity>
+
+
+      <!-- ══════════════ BIRYANI (front-right) ══════════════ -->
+      <a-entity position="0.20 0 0.12"
+        animation__float="property: position; from: 0.20 0 0.12; to: 0.20 0.025 0.12; dir: alternate; loop: true; dur: 2050; easing: easeInOutSine"
+        animation__spin="property: rotation; from: 0 0 0; to: 0 360 0; loop: true; dur: 10000; easing: linear">
+
+        <!-- brass bowl -->
+        <a-sphere radius="0.057" scale="1 0.62 1" position="0 0.018 0"
+          color="#7B3F00" material="roughness: 0.52; metalness: 0.22; side: double"></a-sphere>
+        <!-- white rice base -->
+        <a-sphere radius="0.051" scale="1 0.50 1" position="0 0.022 0"
+          color="#FDFEFE" material="roughness: 1"></a-sphere>
+        <!-- saffron layer -->
+        <a-sphere radius="0.045" scale="1 0.38 1" position="0 0.034 0"
+          color="#E8A45A" material="roughness: 1"></a-sphere>
+        <!-- charred top -->
+        <a-sphere radius="0.037" scale="1 0.28 1" position="0 0.044 0"
+          color="#D4622A" material="roughness: 1"></a-sphere>
+        <!-- fried onion ring -->
+        <a-torus radius="0.027" radius-tubular="0.006" position="0 0.058 0"
+          color="#8B4513" rotation="78 20 0" scale="1 1 0.35"></a-torus>
+        <!-- mint leaves -->
+        <a-sphere radius="0.008" color="#1A7A40" position=" 0.018 0.062  0.018"></a-sphere>
+        <a-sphere radius="0.007" color="#1A7A40" position="-0.020 0.062  0.010"></a-sphere>
+        <!-- steam -->
+        <a-sphere radius="0.010" color="white" opacity="0.38" position="0 0.10 0"
+          animation="property: position; from: 0 0.10 0; to: 0.010 0.16 0; dir: alternate; loop: true; dur: 1400"></a-sphere>
+        <a-sphere radius="0.008" color="white" opacity="0.26" position="0.014 0.11 0"
+          animation="property: position; from: 0.014 0.11 0; to: 0.020 0.17 0; dir: alternate; loop: true; dur: 1700"></a-sphere>
+
+        <!-- label -->
+        <a-entity position="0 0.23 0" look-at="[camera]">
+          <a-plane width="0.21" height="0.07" material="color: #111111; opacity: 0.88; transparent: true"></a-plane>
+          <a-text value="Biryani" position="0  0.013 0.002" align="center" color="#FF6B35" scale="0.145 0.145 0.145"></a-text>
+          <a-text value="₹ 399"  position="0 -0.012 0.002" align="center" color="#ffffff"  scale="0.125 0.125 0.125"></a-text>
+        </a-entity>
+      </a-entity>
+
+
+      <!-- ══════════════ MASALA CHAI (center) ══════════════ -->
+      <a-entity position="0 0 0"
+        animation__float="property: position; from: 0 0 0; to: 0 0.020 0; dir: alternate; loop: true; dur: 1900; easing: easeInOutSine"
+        animation__spin="property: rotation; from: 0 0 0; to: 0 360 0; loop: true; dur: 13000; easing: linear">
+
+        <!-- saucer -->
+        <a-cylinder radius="0.056" height="0.007" position="0 0.0035 0"
+          color="#D5D8DC" material="roughness: 0.22; metalness: 0.38"></a-cylinder>
+        <!-- cup (cone shape) -->
+        <a-cone radius-bottom="0.036" radius-top="0.044" height="0.070" position="0 0.046 0"
+          color="#F2F2F2" material="roughness: 0.18; metalness: 0.32"></a-cone>
+        <!-- tea surface -->
+        <a-cylinder radius="0.040" height="0.004" position="0 0.079 0"
+          color="#5D3317" material="roughness: 0.5"></a-cylinder>
+        <!-- handle -->
+        <a-torus radius="0.025" radius-tubular="0.007" rotation="0 90 0"
+          position="0.063 0.044 0" color="#F2F2F2"
+          material="roughness: 0.18; metalness: 0.32"></a-torus>
+        <!-- steam wisps -->
+        <a-sphere radius="0.009" color="white" opacity="0.44" position="0 0.11 0"
+          animation="property: position; from: 0 0.11 0; to: -0.008 0.17 0; dir: alternate; loop: true; dur: 1100"></a-sphere>
+        <a-sphere radius="0.007" color="white" opacity="0.30" position="0.009 0.115 0"
+          animation="property: position; from: 0.009 0.115 0; to: 0.015 0.175 0; dir: alternate; loop: true; dur: 1350"></a-sphere>
+
+        <!-- label -->
+        <a-entity position="0 0.21 0" look-at="[camera]">
+          <a-plane width="0.24" height="0.07" material="color: #111111; opacity: 0.88; transparent: true"></a-plane>
+          <a-text value="Masala Chai" position="0  0.013 0.002" align="center" color="#FF6B35" scale="0.130 0.130 0.130"></a-text>
+          <a-text value="₹ 79"        position="0 -0.012 0.002" align="center" color="#ffffff"  scale="0.125 0.125 0.125"></a-text>
+        </a-entity>
+      </a-entity>
+
+      <!-- subtle glow under menu -->
+      <a-plane rotation="-90 0 0" width="0.62" height="0.56" position="0 0.001 0"
+        material="color: #FF6B35; opacity: 0.05; transparent: true; shader: flat"></a-plane>
+
+    </a-marker>
+
+    <a-entity camera id="cam"></a-entity>
+
+  </a-scene>
+  <!-- ═══════════════════════════════════════════════════════════ -->
+
+  <script>
+    const marker  = document.querySelector('#mainMarker');
+    const hint    = document.getElementById('hint');
+    const frame   = document.getElementById('frame');
+    const loading = document.getElementById('loading');
+
+    // Hide loading once AR is ready (or after timeout)
+    const hideLoading = () => loading.classList.add('fade');
+    document.querySelector('a-scene').addEventListener('arReady', () => setTimeout(hideLoading, 600));
+    setTimeout(hideLoading, 4000);
+
+    marker.addEventListener('markerFound', () => {
+      hint.textContent = '✅ Menu loaded! Rotate around to explore';
+      hint.classList.add('found');
+      frame.classList.add('hidden');
+    });
+
+    marker.addEventListener('markerLost', () => {
+      hint.textContent = '📷 Point at the Hiro marker to see the menu';
+      hint.classList.remove('found');
+      frame.classList.remove('hidden');
+    });
+  </script>
+
+</body>
+</html>
